@@ -33,7 +33,7 @@ impl Watcher {
                 }
             }
         }, Config::default())?;
-    
+
         Ok((watcher, (events_channel_clone, broadcast_rx)))
     }
 
@@ -56,12 +56,12 @@ impl Watcher {
         let unsubscribe_receiver = unsubscribe_channel.subscribe();
 
         let runtime_arc = runtime_clone.try_lock().map_err(RuntimeError::LockError)?;
-        
+
         let unsubscribe_task = runtime_arc.spawn(async move {
             Logger::log_debug_string(&"spawned unsubscribe thread".to_string());
             PathSubscriber::unsubscribe_task(unsubscribe_receiver, paths_clone_1, watch_path_clone_2).await
         });
-        
+
         let event_channel_for_path_subscriber = broadcast_sender.clone();
         // start watching for new path subscriptions coming from the event watcher
         let subscription_task = runtime_arc.spawn(async move {
@@ -78,9 +78,9 @@ impl Watcher {
         let events_task = runtime_arc.spawn(async move {
             Logger::log_debug_string(&"spawned event watching thread".to_string());
             Self::watch_events(
-                events, 
+                events,
                 watch_path_clone_1,
-                scripts_clone, 
+                scripts_clone,
                 subscriber_channel_2
             ).await
         });
@@ -92,12 +92,16 @@ impl Watcher {
 
         Ok(())
     }
+
+    async fn run_on_preexisting_files() {
+
+    }
     // kills all tasks if any exit
     async fn handle_all_futures(events: JoinHandle<Result<(), TryLockError>>, subscriptions:JoinHandle<Result<(), SubscriptionError>>, unsubscription: JoinHandle<Result<(), SubscriptionError>>) -> () {
             tokio::select! {
                 a = events => {
                     match a {
-                        Ok(_) => { 
+                        Ok(_) => {
                             Logger::log_debug_string(&"events_task exited".to_string());
                         },
                         Err(e) => {

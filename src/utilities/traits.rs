@@ -1,4 +1,4 @@
-use std::{collections::hash_map::DefaultHasher, hash::{Hash, Hasher}, path::{Path, PathBuf}, fs::DirEntry};
+use std::{collections::hash_map::DefaultHasher, hash::{Hash, Hasher}, path::{Path, PathBuf}, fs::DirEntry, os::unix::prelude::PermissionsExt};
 use tokio::runtime::Runtime;
 use crate::{utilities::{thread_types::Channel,timer::Timer}, errors::watcher_errors::path_error::PathError};
 use crate::logger::{debug::DebugLogging, structs::Logger, info::InfoLogging, error::ErrorLogging};
@@ -11,6 +11,12 @@ pub trait Utilities {
         let mut hasher = DefaultHasher::new();
         path.hash(& mut hasher);
         hasher.finish()
+    }
+
+    fn is_unix_executable(path: PathBuf) -> bool {
+        let metadata = path.metadata().unwrap();
+        let permissions = metadata.permissions();
+        metadata.is_file() && permissions.mode() & 0o111 != 0
     }
 
     fn dir_contains_file_type(dir: &DirEntries, extension: &String) -> bool {

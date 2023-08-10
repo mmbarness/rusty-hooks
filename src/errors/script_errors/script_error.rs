@@ -12,6 +12,12 @@ pub enum ScriptError {
     SpawnError(#[from] SpawnError),
 }
 
+#[derive(Debug,Error)]
+pub enum ParseError {
+    #[error("error parsing scripts for filepaths: `{0}`")]
+    FilepathError()
+}
+
 #[derive(Debug, Error)]
 pub enum ScriptConfigError {
     #[error("io error while reading in user scripts: `{0}`")]
