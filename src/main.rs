@@ -1,6 +1,7 @@
 #![feature(io_error_more)]
 #![feature(result_option_inspect)]
 #![feature(fs_try_exists)]
+#![feature(async_closure)]
 mod logger;
 mod errors;
 mod watcher;
@@ -15,6 +16,7 @@ use futures::future::try_join_all;
 use logger::{structs::Logger, error::ErrorLogging, info::InfoLogging, debug::DebugLogging};
 use runner::structs::Runner;
 use scripts::structs::Scripts;
+use tokio::sync::watch;
 use watcher::structs::Watcher;
 use utilities::{thread_types::{SpawnSender, UnsubscribeSender}, cli_args::CommandLineArgs};
 
@@ -94,8 +96,9 @@ async fn initialize_watchers(watch_path:&PathBuf, scripts_config_path: &Path, sp
             panic!()
         }
     };
-
-    let watcher = Watcher::new()?;
+    let watch_path_str = watch_path.to_str().unwrap_or("");
+    let watcher_title = format!("watcher-{}", watch_path_str);
+    let watcher = Watcher::new(Some(watcher_title))?;
 
     Ok(watcher.start(spawn_channel, unsubscribe_channel, watch_path.clone(), &watcher_scripts).await?)
 }

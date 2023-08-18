@@ -96,7 +96,10 @@ pub trait Utilities {
             .worker_threads(num_threads)
             .thread_name(thread_name)
             .thread_stack_size(3 * 1024 * 1024)
-            .enable_time()
+            .enable_all()
+            .on_thread_stop(|| {
+                println!("thread stopping");
+            })
             .build()?)
     }
 

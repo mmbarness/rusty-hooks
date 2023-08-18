@@ -1,4 +1,4 @@
-use std::{path::PathBuf, sync::{Mutex, Arc}, time::Duration, fs};
+use std::{path::PathBuf, sync::{Mutex, Arc}, time::Duration, fs, thread};
 use async_process::{Command, Output};
 use futures::future::try_join_all;
 use tokio::{sync::broadcast::Sender, task::JoinHandle};
@@ -101,9 +101,12 @@ impl Runner {
             }
         }
         let canonicalized_target_path = target_path.canonicalize()?;
-        Ok(Command::new(script_path)
+        let as_string = canonicalized_target_path.to_str();
+        Logger::log_debug_string(as_string.unwrap_or("unable to print path str"));
+        let command = Command::new(script_path)
             .arg(canonicalized_target_path.as_os_str())
             .output()
-            .await?)
+            .await?;
+        Ok(command)
     }
 }
