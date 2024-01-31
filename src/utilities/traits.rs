@@ -1,5 +1,5 @@
 use std::{collections::hash_map::DefaultHasher, hash::{Hash, Hasher}, path::{Path, PathBuf}, fs::DirEntry};
-use log::{debug, info, error};
+use tracing::{debug, info, error};
 use tokio::runtime::Runtime;
 use crate::{utilities::{thread_types::Channel,timer::Timer}, errors::watcher_errors::path_error::PathError};
 use crate::errors::watcher_errors::thread_error::ThreadError;

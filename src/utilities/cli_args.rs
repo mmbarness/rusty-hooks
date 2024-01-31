@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 use clap::Parser;
 use itertools::Itertools;
-use log::{LevelFilter, debug};
+use tracing::{debug, level_filters::LevelFilter};
 use crate::errors::command_line_errors::enums::CommandLineError;
 use super::traits::Utilities;
 

@@ -1,4 +1,4 @@
-use log::{error, debug, info};
+use tracing::{error, debug, info};
 use tokio::{sync::broadcast::{error::RecvError, Sender}, task::JoinHandle};
 use std::{sync::Arc, path::PathBuf};
 use notify::{Event, RecommendedWatcher, RecursiveMode, Watcher as NotifyWatcher, Config};

@@ -5,24 +5,37 @@ mod errors;
 mod watcher;
 mod runner;
 mod scripts;
+mod tracer;
 mod utilities;
 
 use std::path::{PathBuf, Path};
 use clap::Parser;
 use errors::watcher_errors::watcher_error::WatcherError;
 use futures::future::try_join_all;
-use log::{debug, info, error};
 use runner::structs::Runner;
 use scripts::structs::Scripts;
 use watcher::structs::Watcher;
 use utilities::{thread_types::{SpawnSender, UnsubscribeSender}, cli_args::CommandLineArgs};
 
-use crate::utilities::set_process_lockfile::Lockfile;
+use tracing::{info, debug, error};
+use crate::{tracer::tracer::Tracer, utilities::set_process_lockfile::Lockfile};
 
 #[tokio::main]
 async fn main() {
+    Tracer::on_load().unwrap();
+
+    let number_of_yaks = 3;
+    // this creates a new event, outside of any spans.
+    info!(number_of_yaks, "preparing to shave yaks");
+
+    let number_shaved = 3;
+    info!(
+        all_yaks_shaved = number_shaved == number_of_yaks,
+        "yak shaving completed."
+    );
+
     let args = CommandLineArgs::parse();
-    log4rs::init_file("log4rs.yml", Default::default()).unwrap();
+    // log4rs::init_file("log4rs.yml", Default::default()).unwrap();
     info!("starting rusty hooks....");
     let config_path = match args.get_config_path() {
         Ok(c) => c,

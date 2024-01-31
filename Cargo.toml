@@ -48,6 +48,10 @@ syslog = "6.1.0"
 tempdir = "0.3.7"
 thiserror = "1.0.38"
 tokio = { version = "1.23.0", features = ["full", "macros", "time"] }
+tracing = { version ="0.1.40" }
+tracing-appender = "0.2.3"
+tracing-log = "0.2.0"
+tracing-subscriber = "0.3.18"
 
 [dev-dependencies]
 faux = "0.1.9"

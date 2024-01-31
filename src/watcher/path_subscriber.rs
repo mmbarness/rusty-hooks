@@ -1,5 +1,5 @@
 use std::{path::PathBuf, collections::HashMap, sync::Arc};
-use log::{debug, error, info};
+use tracing::{debug, error, info};
 use notify::Event;
 use tokio::sync::broadcast::Receiver;
 use tokio::task::JoinHandle;

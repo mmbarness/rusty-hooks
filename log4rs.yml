@@ -37,14 +37,14 @@ appenders:
         base: 1
 
 root:
-  level: debug
+  level: trace
   appenders:
     - stdout
     - default
 
 loggers:
   script_output:
-    level: debug
+    level: trace
     appenders:
       - script_output
     additive: false

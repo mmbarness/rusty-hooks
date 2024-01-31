@@ -1,7 +1,7 @@
 use crate::errors::watcher_errors::path_error::PathError;
 use directories::BaseDirs;
 use fs2::FileExt;
-use log::debug;
+use tracing::debug;
 use std::{path::{Path, PathBuf}, fs::File, io::Write};
 
 #[derive(Debug)]

@@ -1,5 +1,5 @@
 use itertools::Itertools;
-use log::{debug, error};
+use tracing::{debug, error};
 use tokio::sync::broadcast::error::{RecvError, SendError};
 use std::sync::Arc;
 use std::{path::PathBuf, collections::HashSet};

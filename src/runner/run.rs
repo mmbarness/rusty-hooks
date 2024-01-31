@@ -1,9 +1,8 @@
 use std::{path::PathBuf, time::Duration, fs};
-use log::{debug, error};
 use async_process::{Command, Output};
 use futures::future::try_join_all;
-use log::info;
 use tokio::{sync::broadcast::Sender, task::JoinHandle};
+use tracing::{info, debug, error};
 use crate::errors::watcher_errors::{spawn_error::SpawnError, subscriber_error::SubscriptionError, thread_error::UnexpectedAnyhowError};
 use crate::scripts::structs::Script;
 use crate::errors::watcher_errors::thread_error::ThreadError;
