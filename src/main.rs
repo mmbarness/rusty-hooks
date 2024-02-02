@@ -1,5 +1,4 @@
 #![feature(io_error_more)]
-#![feature(result_option_inspect)]
 #![feature(fs_try_exists)]
 mod errors;
 mod watcher;
@@ -16,8 +15,8 @@ use runner::structs::Runner;
 use scripts::structs::Scripts;
 use watcher::structs::Watcher;
 use utilities::{thread_types::{SpawnSender, UnsubscribeSender}, cli_args::CommandLineArgs};
-
-use tracing::{info, debug, error};
+use std::{error::Error, thread, time::Duration};
+use tracing::{info, debug, error, span, trace};
 use crate::{tracer::tracer::Tracer, utilities::set_process_lockfile::Lockfile};
 
 #[tokio::main]
@@ -28,8 +27,11 @@ async fn main() {
     // this creates a new event, outside of any spans.
     info!(number_of_yaks, "preparing to shave yaks");
 
+    span!(tracing::Level::INFO, "faster_work")
+        .in_scope(|| thread::sleep(Duration::from_millis(1)));
+
     let number_shaved = 3;
-    info!(
+    trace!(
         all_yaks_shaved = number_shaved == number_of_yaks,
         "yak shaving completed."
     );
@@ -37,6 +39,7 @@ async fn main() {
     let args = CommandLineArgs::parse();
     // log4rs::init_file("log4rs.yml", Default::default()).unwrap();
     info!("starting rusty hooks....");
+
     let config_path = match args.get_config_path() {
         Ok(c) => c,
         Err(e) => {

@@ -1,26 +1,7 @@
-use std::{fs::File, io::Stdout, path::{Path, PathBuf}};
-use directories::BaseDirs;
-use log::LevelFilter;
-use log4rs::{
-    append::{
-        console::{
-            ConsoleAppender,
-            Target
-        },
-        rolling_file::{
-            RollingFileAppender,
-            policy::compound::{
-                CompoundPolicy,
-                roll::fixed_window::FixedWindowRoller,
-                trigger::size::SizeTrigger
-            }
-        },
-    },
-    config::{Appender, Config, Root},
-    encode::pattern::PatternEncoder,
-    filter::threshold::ThresholdFilter,
-};
-use tracing_subscriber::{layer, prelude::*, Registry};
+use opentelemetry_sdk::trace::Tracer as OpenTelemetryTracer;
+use tracing_opentelemetry::OpenTelemetryLayer;
+use std::{error::Error, path::{Path, PathBuf}};
+use tracing_subscriber::{prelude::*, Registry};
 use super::structs::TracerError;
 
 pub struct Tracer {}
@@ -29,6 +10,14 @@ impl Tracer {
     fn linux_log_path() -> Option<PathBuf> {
         let log_path = Path::new("/home/mmbarnes/rusty-hooks/logs").to_path_buf();
         Some(log_path)
+    }
+
+    fn opentelemetry_layer() -> Result<OpenTelemetryLayer<Registry, OpenTelemetryTracer>, Box<dyn Error + Send + Sync + 'static>> {
+        let tracer: OpenTelemetryTracer = opentelemetry_jaeger::new_agent_pipeline()
+            .with_service_name("rusty_hooks")
+            .install_simple()?;
+        let opentelemetry_layer: OpenTelemetryLayer<Registry, OpenTelemetryTracer> = tracing_opentelemetry::layer().with_tracer(tracer);
+        Ok(opentelemetry_layer)
     }
 
     pub fn on_load() -> Result<(), TracerError> {
@@ -41,14 +30,17 @@ impl Tracer {
         );
         let (non_blocking, _guard) = tracing_appender::non_blocking(file_appender);
 
-        let stdout_log = tracing_subscriber::fmt::layer()
+        let stdout_layer = tracing_subscriber::fmt::layer()
             .pretty();
-        let file_log = tracing_subscriber::fmt::layer()
+        let file_layer = tracing_subscriber::fmt::layer()
             .with_writer(non_blocking);
 
+        let opentelemetry_layer = Self::opentelemetry_layer().unwrap();
+
         let subscriber = Registry::default()
-            .with(stdout_log)
-            .with(file_log);
+            .with(opentelemetry_layer)
+            .with(stdout_layer)
+            .with(file_layer);
 
         subscriber.init();
 
