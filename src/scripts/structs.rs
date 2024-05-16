@@ -3,10 +3,7 @@ use notify::EventKind;
 use serde::{Deserialize, Serialize};
 use crate::utilities::traits::Utilities;
 
-#[cfg(test)]
-use mocktopus::macros::*;
-
-#[cfg_attr(test, mockable)]
+#[cfg_attr(test)]
 #[derive(Debug, Clone)]
 pub struct Scripts {
     pub scripts_by_event_triggers: ScriptsByEventTrigger,
@@ -15,7 +12,7 @@ pub struct Scripts {
 
 pub type ScriptsByEventTrigger = HashMap<EventKind, Vec<Script>>; // string identifies the event type, Vec<ScriptSchemas> are all scripts that should run on a given event
 
-#[cfg_attr(test, mockable)]
+#[cfg_attr(test)]
 impl Utilities for Scripts {}
 
 #[cfg_attr(test, mockable)]

@@ -1,4 +1,5 @@
 #![feature(io_error_more)]
+#![feature(result_option_inspect)]
 #![feature(fs_try_exists)]
 mod errors;
 mod watcher;
@@ -13,31 +14,19 @@ use errors::watcher_errors::watcher_error::WatcherError;
 use futures::future::try_join_all;
 use runner::structs::Runner;
 use scripts::structs::Scripts;
+use tokio::sync::watch;
+use tracing_opentelemetry::OpenTelemetrySpanExt;
 use watcher::structs::Watcher;
 use utilities::{thread_types::{SpawnSender, UnsubscribeSender}, cli_args::CommandLineArgs};
 use std::{error::Error, thread, time::Duration};
-use tracing::{info, debug, error, span, trace};
+use tracing::{debug, error, info, info_span, span, trace, Instrument, Level};
 use crate::{tracer::tracer::Tracer, utilities::set_process_lockfile::Lockfile};
 
 #[tokio::main]
 async fn main() {
     Tracer::on_load().unwrap();
 
-    let number_of_yaks = 3;
-    // this creates a new event, outside of any spans.
-    info!(number_of_yaks, "preparing to shave yaks");
-
-    span!(tracing::Level::INFO, "faster_work")
-        .in_scope(|| thread::sleep(Duration::from_millis(1)));
-
-    let number_shaved = 3;
-    trace!(
-        all_yaks_shaved = number_shaved == number_of_yaks,
-        "yak shaving completed."
-    );
-
     let args = CommandLineArgs::parse();
-    // log4rs::init_file("log4rs.yml", Default::default()).unwrap();
     info!("starting rusty hooks....");
 
     let config_path = match args.get_config_path() {
@@ -112,5 +101,15 @@ async fn initialize_watchers(watch_path:&PathBuf, scripts_config_path: &Path, sp
 
     let watcher = Watcher::new()?;
 
-    Ok(watcher.start(spawn_channel, unsubscribe_channel, watch_path.clone(), &watcher_scripts).await?)
+    span!(Level::INFO, "watcher");
+    let span: tracing::Span = info_span!("watcher");
+    let watch_path_string = watch_path.as_os_str().to_str().clone().unwrap_or("bad path").to_string();
+    span.set_attribute("path", watch_path_string);
+    let instrumented_watcher = watcher.start(
+        spawn_channel, unsubscribe_channel,
+        watch_path.clone(),
+        &watcher_scripts
+    ).await?.instrument(span);
+
+    Ok(instrumented_watcher.inner().clone())
 }

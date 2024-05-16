@@ -2,7 +2,7 @@ use std::{path::PathBuf, time::Duration, fs};
 use async_process::{Command, Output};
 use futures::future::try_join_all;
 use tokio::{sync::broadcast::Sender, task::JoinHandle};
-use tracing::{info, debug, error};
+use tracing::{debug, error, info, info_span, instrument, span, Instrument, Level};
 use crate::errors::watcher_errors::{spawn_error::SpawnError, subscriber_error::SubscriptionError, thread_error::UnexpectedAnyhowError};
 use crate::scripts::structs::Script;
 use crate::errors::watcher_errors::thread_error::ThreadError;
@@ -22,20 +22,25 @@ impl Runner {
         })
     }
 
+    #[instrument]
     pub async fn init(&self) -> Result<(), SpawnError> {
         let mut spawn_listener = self.spawn_channel.0.clone().subscribe();
         // listening for paths to run scripts on, sent over from the PathSubscriber
         loop {
-            let (path, scripts) = spawn_listener.recv().await.map_err(ThreadError::RecvError)?;
+            let span: tracing::Span = info_span!("await_new_path_to_run");
+            let instrumented_vals = spawn_listener.recv().await.instrument(span);
+            let (path, scripts) = instrumented_vals.inner().clone().map_err(ThreadError::RecvError)?;
             let path_string = path.to_str().unwrap_or("unable to pull string out of path buf");
             debug!("new path to spawn scripts for: {}", path_string);
             let unsubscribe_clone = self.unsubscribe_broadcast_channel.0.clone();
 
             let scripts_task:JoinHandle<Result<(), SpawnError>> = self.runtime.spawn(async move {
+                let span: tracing::Span = info_span!("script_execution");
                 let script_processes:Vec<_> = scripts.iter().map(|script|{
                     Self::run(&script.file_path, &path, &script.run_delay)
                 }).collect();
-                let awaited_scripts = try_join_all(script_processes).await.map_err(|e| SpawnError::ScriptError(e.to_string()))?;
+                let instrumented_scripts = try_join_all(script_processes).await.instrument(span);
+                let awaited_scripts = instrumented_scripts.inner().as_ref().map_err(|e| SpawnError::ScriptError(e.to_string()))?;
                 Self::log_script_output(awaited_scripts);
                 Self::rec_unsubscribe(unsubscribe_clone, path,5)?;
                 Ok(())
@@ -44,6 +49,7 @@ impl Runner {
         };
     }
 
+    #[instrument]
     /// Recursively attempts to unsubscribe as many times as indicated by num_retries
     fn rec_unsubscribe(unsub_channel: Sender<PathBuf>, path: PathBuf, num_retries: i8) -> Result<Option<usize>, SubscriptionError> {
         if num_retries <= 0  {
@@ -62,6 +68,7 @@ impl Runner {
         }
     }
 
+    #[instrument]
     async fn run(script_path: &PathBuf, target_path: &PathBuf, run_delay: &u8) -> Result<Output, ScriptError> {
         tokio::time::sleep(Duration::from_secs(run_delay.clone().into())).await;
         let script_path_string = script_path.to_str().ok_or(SpawnError::ArgError("failed to parse script path".to_string()))?;
@@ -84,7 +91,7 @@ impl Runner {
             .await?)
     }
 
-    fn log_script_output(awaited_scripts: Vec<Output>) {
+    fn log_script_output(awaited_scripts: &Vec<Output>) {
         for script in awaited_scripts {
             match script.status.success() {
                 true => {

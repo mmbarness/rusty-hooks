@@ -1,5 +1,5 @@
 use itertools::Itertools;
-use tracing::{debug, error};
+use tracing::{debug, error, info_span, instrument, Instrument};
 use tokio::sync::broadcast::error::{RecvError, SendError};
 use std::sync::Arc;
 use std::{path::PathBuf, collections::HashSet};
@@ -12,6 +12,7 @@ use crate::utilities::thread_types::{EventsReceiver, SubscribeSender};
 impl Watcher {
 
     /// Awaits events emitted by notify. See [`notify::event`].
+    #[instrument]
     pub async fn watch_events(
         mut events_receiver: EventsReceiver,
         root_dir: PathBuf,
@@ -20,9 +21,11 @@ impl Watcher {
     ) -> Result<(), RecvError> {
         debug!("spawned event watching thread");
         loop {
-            match events_receiver.recv().await {
+            let span: tracing::Span = info_span!("new_path");
+            match events_receiver.recv().await.instrument(span).inner() {
                 Ok(res) => {
-                    Self::evaluate_event(res, &root_dir, &subscribe_channel, &scripts);
+                    info_span!("receive_new_event")
+                        .in_scope(|| Self::evaluate_event(res, &root_dir, &subscribe_channel, &scripts));
                 }
                 Err(e) => {
                     error!("Error encountered while a receiving a new event: {:?}", e);
@@ -31,8 +34,9 @@ impl Watcher {
         };
     }
 
+    #[instrument]
     fn evaluate_event(
-        res: Result<Event, Arc<notify::Error>>,
+        res: &Result<Event, Arc<notify::Error>>,
         root_dir: &PathBuf,
         subscribe_channel: &SubscribeSender,
         scripts: &Scripts
@@ -55,6 +59,7 @@ impl Watcher {
         }
     }
 
+    #[instrument]
     fn decide_to_subscribe(
         event: &Event,
         root_dir: &PathBuf,
@@ -83,6 +88,7 @@ impl Watcher {
     /// Accepts events of kind Modify, finds *their* root dirs, i.e. the uppermost affected directory relative to the root watched path, and sends those to the subscribe runtime.
     /// Example: If a watch path derived from the user-provided scripts.yml is /home/user/script_1_watch_path, and the incoming event occurred
     /// at /home/user/script_1/very/very/very/nested, /home/user/script_1/very will be returned.
+    #[instrument]
     fn get_unique_event_home_dirs(
         event: &Event,
         root_dir: PathBuf,
@@ -107,6 +113,7 @@ impl Watcher {
     }
 
     /// Sends a new event to the PathSubscriber runtime, along with its related scripts (based on the directory in question)
+    #[instrument]
     fn send_new_event(
         event: &Event,
         event_dir: &PathBuf,

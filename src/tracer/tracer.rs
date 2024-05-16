@@ -24,16 +24,16 @@ impl Tracer {
         let file_path = Self::linux_log_path();
         // install global collector configured based on RUST_LOG env var.
         // tracing_subscriber::fmt::init();
-        let file_appender = tracing_appender::rolling::hourly(
+        let file_appender = tracing_appender::rolling::never(
             "/home/mmbarnes/rusty-hooks/logs",
             "rusty-hooks.log"
         );
         let (non_blocking, _guard) = tracing_appender::non_blocking(file_appender);
+        let file_layer = tracing_subscriber::fmt::layer()
+            .with_writer(non_blocking);
 
         let stdout_layer = tracing_subscriber::fmt::layer()
             .pretty();
-        let file_layer = tracing_subscriber::fmt::layer()
-            .with_writer(non_blocking);
 
         let opentelemetry_layer = Self::opentelemetry_layer().unwrap();
 
