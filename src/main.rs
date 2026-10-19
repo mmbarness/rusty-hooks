@@ -69,7 +69,14 @@ async fn main() {
         })
         .collect();
 
-    let awaited_watchers = try_join_all(watchers);
+    // With every script disabled there is nothing to watch, but the usenet webhook still has to run.
+    let awaited_watchers = async {
+        if watchers.is_empty() {
+            futures::future::pending().await
+        } else {
+            try_join_all(watchers).await
+        }
+    };
 
     let health_reporter = health_reporter::HealthReporter::new().unwrap();
     let report_task = health_reporter.begin_reporting();

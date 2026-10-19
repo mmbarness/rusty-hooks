@@ -14,6 +14,8 @@ use super::media_prepare;
 use super::queue::UsenetQueue;
 
 const READY_FILE: &str = ".rusty-ready";
+/// SABnzbd prefixes for jobs it is still unpacking or that failed; neither is ready to pull.
+const SABNZBD_WORKING_PREFIXES: [&str; 2] = ["_UNPACK_", "_FAILED_"];
 const REMOTE_RSYNC_BUSY: &str = "Another instance of rrsync is already accessing this directory";
 const REMOTE_RSYNC_ATTEMPTS: usize = 120;
 const REMOTE_RSYNC_RETRY_DELAY: Duration = Duration::from_secs(30);
@@ -290,12 +292,19 @@ async fn list_remote_jobs(
     let jobs = stdout
         .lines()
         .filter_map(parse_top_level_rsync_directory)
+        .filter(|job| !is_sabnzbd_working_folder(job))
         .map(ToString::to_string)
         .collect::<BTreeSet<_>>()
         .into_iter()
         .collect::<Vec<_>>();
 
     Ok(jobs)
+}
+
+fn is_sabnzbd_working_folder(job: &str) -> bool {
+    SABNZBD_WORKING_PREFIXES
+        .iter()
+        .any(|prefix| job.starts_with(prefix))
 }
 
 async fn remote_job_has_files(
@@ -681,5 +690,16 @@ drwxrwxr-x          4,096 2026/05/25 12:00:00 .rsync-partial
 "#;
 
         assert!(!rsync_listing_has_files(listing));
+    }
+
+    #[test]
+    fn skips_jobs_sabnzbd_is_still_working_on() {
+        assert!(is_sabnzbd_working_folder(
+            "_UNPACK_Neil Young-Are You Passionate"
+        ));
+        assert!(is_sabnzbd_working_folder("_FAILED_Things.to.Come.2016"));
+        assert!(!is_sabnzbd_working_folder(
+            "Irma.Vep.1996.1080p.BluRay.Remux"
+        ));
     }
 }
