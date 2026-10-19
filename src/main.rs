@@ -104,6 +104,7 @@ async fn main() {
                 usenet_pull_config,
                 args.usenet_queue_db.clone(),
                 args.usenet_max_concurrent_pulls,
+                args.usenet_sweep_interval_secs,
             )
             .await
         }

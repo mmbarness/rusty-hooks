@@ -10,6 +10,7 @@ use serde::Deserialize;
 use serde_json::json;
 use std::net::SocketAddr;
 use std::path::PathBuf;
+use std::time::Duration;
 
 #[derive(Clone)]
 pub struct WebhookState {
@@ -38,12 +39,19 @@ pub async fn start(
     pull_config: UsenetPullConfig,
     queue_db_path: PathBuf,
     worker_count: usize,
+    sweep_interval_secs: u64,
 ) -> anyhow::Result<()> {
     let queue = UsenetQueue::open(queue_db_path).await?;
     let state = WebhookState::new(queue.clone());
     let worker_count = worker_count.clamp(1, 3);
     for worker_id in 1..=worker_count {
         tokio::spawn(run_worker(worker_id, queue.clone(), pull_config.clone()));
+    }
+    if sweep_interval_secs > 0 {
+        tokio::spawn(sweep_categories(
+            queue.clone(),
+            Duration::from_secs(sweep_interval_secs),
+        ));
     }
 
     let app = Router::new()
@@ -60,6 +68,24 @@ pub async fn start(
         .serve(app.into_make_service())
         .await?;
     Ok(())
+}
+
+/// Queues a pull for every category on a timer (and once at startup), so a job whose
+/// SABnzbd webhook was lost while this host was down still gets pulled.
+async fn sweep_categories(queue: UsenetQueue, interval: Duration) {
+    let mut ticker = tokio::time::interval(interval);
+    loop {
+        ticker.tick().await;
+        for category in [
+            UsenetCategory::Tv,
+            UsenetCategory::Movies,
+            UsenetCategory::Audio,
+        ] {
+            if let Err(error) = queue.enqueue(category).await {
+                error!("failed to enqueue usenet sweep pull category={category:?}: {error:#}");
+            }
+        }
+    }
 }
 
 async fn health() -> impl IntoResponse {

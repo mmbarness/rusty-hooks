@@ -44,6 +44,10 @@ pub struct CommandLineArgs {
     /// maximum number of concurrent category pull workers (clamped to 1..=3)
     #[arg(long, default_value_t = 2)]
     pub usenet_max_concurrent_pulls: usize,
+    /// seconds between sweeps that queue a pull for every category, so jobs whose webhook
+    /// never arrived still get pulled (0 disables)
+    #[arg(long, default_value_t = 900)]
+    pub usenet_sweep_interval_secs: u64,
     /// keep completed remote jobs on the download gateway after successful local pull
     #[arg(long, default_value_t = false)]
     pub disable_usenet_remote_cleanup: bool,
