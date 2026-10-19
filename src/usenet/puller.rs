@@ -152,33 +152,9 @@ pub async fn pull_category(
         rsync_job(category, job, &staging, &config).await?;
         set_media_permissions(&staging).await;
 
-        if destination.exists() {
-            warn!(
-                "usenet pull destination exists without ready marker; merging category={:?} job={} destination={}",
-                category,
-                job,
-                destination.display()
-            );
-            rsync_local_merge(&staging, &destination).await?;
-            fs::remove_dir_all(&staging)
-                .await
-                .with_context(|| format!("removing staging directory {}", staging.display()))?;
-        } else {
-            fs::rename(&staging, &destination).await.with_context(|| {
-                format!(
-                    "moving staging directory {} to {}",
-                    staging.display(),
-                    destination.display()
-                )
-            })?;
-        }
-
-        set_media_permissions(&destination).await;
+        // Prepare in staging: the move below makes the job visible to the *arr apps, which import it right away.
         let media_summary = match media_prepare::prepare_for_filebot(
-            category,
-            job,
-            &destination,
-            &config,
+            category, job, &staging, &config,
         )
         .await
         {
@@ -186,7 +162,7 @@ pub async fn pull_category(
             Err(error) => {
                 let reason = format!("{error:#}");
                 let quarantine_path =
-                        quarantine_failed_job(category, job, &destination, &staging, &config)
+                        quarantine_failed_job(category, job, &staging, &staging, &config)
                             .await
                             .map(Some)
                             .unwrap_or_else(|quarantine_error| {
@@ -202,7 +178,7 @@ pub async fn pull_category(
                         category,
                         job,
                         &reason,
-                        quarantine_path.as_deref().or(Some(&destination)),
+                        quarantine_path.as_deref().or(Some(&staging)),
                         &remote_path,
                     )
                     .await?;
@@ -233,14 +209,42 @@ pub async fn pull_category(
                 continue;
             }
         };
+        set_media_permissions(&staging).await;
+
+        if destination.exists() {
+            warn!(
+                "usenet pull destination exists without ready marker; merging category={:?} job={} destination={}",
+                category,
+                job,
+                destination.display()
+            );
+            rsync_local_merge(&staging, &destination).await?;
+            fs::remove_dir_all(&staging)
+                .await
+                .with_context(|| format!("removing staging directory {}", staging.display()))?;
+        } else {
+            fs::rename(&staging, &destination).await.with_context(|| {
+                format!(
+                    "moving staging directory {} to {}",
+                    staging.display(),
+                    destination.display()
+                )
+            })?;
+        }
+
         iso_remuxed += media_summary.iso_remuxed;
-        set_media_permissions(&destination).await;
         let remote_cleaned_for_job =
             config.remote_cleanup_enabled && try_cleanup_remote_job(category, job, &config).await;
         if remote_cleaned_for_job {
             remote_cleaned += 1;
         }
-        create_ready_marker(&destination).await?;
+        match create_ready_marker(&destination).await {
+            Err(_) if !destination.exists() => info!(
+                "usenet pull destination already imported before its ready marker category={:?} job={}",
+                category, job
+            ),
+            result => result?,
+        }
         pulled += 1;
         info!(
             "usenet pull completed category={:?} job={} destination={} iso_remuxed={} remote_cleaned={}",
