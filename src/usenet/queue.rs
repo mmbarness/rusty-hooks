@@ -619,19 +619,18 @@ fn enqueue_pending_job(
         .transaction_with_behavior(TransactionBehavior::Immediate)
         .context("starting usenet enqueue transaction")?;
 
+    // Coalesce only into a job that hasn't started. A running job listed the
+    // remote folders when it began, so a release that finished after that
+    // needs a pull of its own; the queued job waits for the running one.
     let existing_id = tx
         .query_row(
             "SELECT id
              FROM usenet_pull_jobs
              WHERE category = ?1
-               AND status IN (?2, ?3)
-             ORDER BY CASE status WHEN 'running' THEN 0 ELSE 1 END, id
+               AND status = ?2
+             ORDER BY id
              LIMIT 1",
-            params![
-                category.as_remote_name(),
-                JobStatus::Queued.as_db_value(),
-                JobStatus::Running.as_db_value()
-            ],
+            params![category.as_remote_name(), JobStatus::Queued.as_db_value()],
             |row| row.get::<_, i64>(0),
         )
         .optional()
@@ -866,6 +865,34 @@ mod tests {
         assert_eq!(first.job.id, second.job.id);
         assert_ne!(first.coalesced, second.coalesced);
         assert_eq!(queue.snapshot(10).await.expect("snapshot").queued, 1);
+    }
+
+    #[tokio::test]
+    async fn a_request_during_a_running_pull_queues_another_pull() {
+        let (_directory, path) = test_db("usenet-running-requeue");
+        let queue = UsenetQueue::open(path).await.expect("open queue");
+
+        let first = queue.enqueue(UsenetCategory::Movies).await.expect("first enqueue");
+        let running = queue
+            .claim_next()
+            .await
+            .expect("claim movies")
+            .expect("movies job");
+        assert_eq!(running.id, first.job.id);
+
+        let during = queue.enqueue(UsenetCategory::Movies).await.expect("enqueue while running");
+        assert!(!during.coalesced);
+        assert_ne!(during.job.id, running.id);
+        assert_eq!(during.job.status, JobStatus::Queued);
+
+        let again = queue.enqueue(UsenetCategory::Movies).await.expect("enqueue again");
+        assert!(again.coalesced);
+        assert_eq!(again.job.id, during.job.id);
+
+        assert!(
+            queue.claim_next().await.expect("claim while running").is_none(),
+            "the queued pull waits for the running one"
+        );
     }
 
     #[tokio::test]
